@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IR Tracker — Incident Response</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:#f0f2f5; --surface:#ffffff; --surface2:#f8f9fb; --border:#dde1e7;
+  --accent:#1a56db; --accent2:#1e429f; --text:#111928; --muted:#6b7280;
+  --critical:#e02424; --high:#ff5a1f; --medium:#c27803; --low:#057a55;
+  --open:#e02424; --progress:#c27803; --resolved:#057a55; --closed:#6b7280;
+  --font-mono:'IBM Plex Mono',monospace; --font-ui:'IBM Plex Sans',sans-serif;
+  --shadow:0 1px 3px rgba(0,0,0,0.08),0 1px 2px rgba(0,0,0,0.04);
+  --shadow-md:0 4px 16px rgba(0,0,0,0.10);
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:var(--bg);color:var(--text);font-family:var(--font-ui);font-size:14px;min-height:100vh;}
+
+/* HEADER */
+header{background:var(--accent2);height:54px;padding:0 28px;display:flex;align-items:center;justify-content:space-between;box-shadow:0 2px 8px rgba(0,0,0,0.18);}
+.logo{display:flex;align-items:center;gap:12px;}
+.logo-icon{width:34px;height:34px;background:rgba(255,255,255,0.15);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:17px;}
+.logo-text{font-size:16px;font-weight:600;color:#fff;}
+.logo-sub{font-family:var(--font-mono);font-size:9px;color:rgba(255,255,255,0.55);letter-spacing:2px;text-transform:uppercase;margin-top:1px;}
+.header-right{display:flex;align-items:center;gap:20px;}
+.analyst{font-family:var(--font-mono);font-size:11px;color:rgba(255,255,255,0.65);}
+.analyst strong{color:#fff;}
+#hclock{font-family:var(--font-mono);font-size:11px;color:rgba(255,255,255,0.55);}
+
+/* STAT BAR */
+.statbar{display:grid;grid-template-columns:repeat(5,1fr);background:var(--border);gap:1px;border-bottom:1px solid var(--border);}
+.sbox{background:var(--surface);padding:14px 20px;display:flex;align-items:center;gap:12px;}
+.sbox-icon{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;}
+.sbox-num{font-family:var(--font-mono);font-size:26px;font-weight:600;line-height:1;}
+.sbox-lbl{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-top:2px;}
+.sbox.total   .sbox-num{color:var(--accent);}   .sbox.total   .sbox-icon{background:rgba(26,86,219,.1);}
+.sbox.open    .sbox-num{color:var(--open);}     .sbox.open    .sbox-icon{background:rgba(224,36,36,.1);}
+.sbox.prog    .sbox-num{color:var(--progress);} .sbox.prog    .sbox-icon{background:rgba(194,120,3,.1);}
+.sbox.res     .sbox-num{color:var(--resolved);} .sbox.res     .sbox-icon{background:rgba(5,122,85,.1);}
+.sbox.crit    .sbox-num{color:var(--critical);} .sbox.crit    .sbox-icon{background:rgba(224,36,36,.1);}
+
+/* TOOLBAR */
+.toolbar{background:var(--surface);border-bottom:1px solid var(--border);padding:10px 24px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.btn{padding:7px 16px;border-radius:6px;font-family:var(--font-ui);font-size:13px;font-weight:500;cursor:pointer;border:none;display:flex;align-items:center;gap:6px;transition:all .15s;}
+.btn-primary{background:var(--accent);color:#fff;} .btn-primary:hover{background:var(--accent2);}
+.btn-ghost{background:transparent;color:var(--muted);border:1px solid var(--border);} .btn-ghost:hover{background:var(--bg);color:var(--text);}
+.btn-danger{background:transparent;color:var(--critical);border:1px solid rgba(224,36,36,.3);} .btn-danger:hover{background:rgba(224,36,36,.06);}
+.search{display:flex;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:6px 12px;min-width:220px;}
+.search input{background:transparent;border:none;outline:none;font-family:var(--font-ui);font-size:13px;color:var(--text);width:100%;}
+.search input::placeholder{color:var(--muted);}
+select.fsel{padding:7px 10px;border-radius:6px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-family:var(--font-ui);font-size:13px;cursor:pointer;outline:none;}
+.toolbar-right{margin-left:auto;display:flex;align-items:center;gap:8px;}
+#icount{font-family:var(--font-mono);font-size:11px;color:var(--muted);}
+
+/* LAYOUT */
+.layout{display:grid;grid-template-columns:1fr 380px;min-height:calc(100vh - 160px);}
+
+/* TABLE */
+.tpanel{background:var(--surface);border-right:1px solid var(--border);overflow:auto;}
+table{width:100%;border-collapse:collapse;}
+thead tr{background:var(--surface2);border-bottom:2px solid var(--border);position:sticky;top:0;z-index:5;}
+th{padding:10px 16px;text-align:left;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;white-space:nowrap;cursor:pointer;user-select:none;}
+th:hover{color:var(--accent);}
+tbody tr{border-bottom:1px solid var(--border);cursor:pointer;transition:background .1s;}
+tbody tr:hover{background:#f0f4ff;}
+tbody tr.active{background:#e8f0fe;border-left:3px solid var(--accent);}
+tbody tr.active td:first-child{padding-left:13px;}
+td{padding:11px 16px;font-size:13px;vertical-align:middle;}
+.no-rows{text-align:center;padding:48px;color:var(--muted);font-size:13px;}
+
+.inc-id{font-family:var(--font-mono);font-size:10px;color:var(--muted);}
+.inc-title{font-weight:500;max-width:200px;}
+.inc-title small{display:block;font-size:11px;color:var(--muted);font-weight:400;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px;}
+
+.sev{display:inline-block;padding:2px 8px;border-radius:4px;font-size:10px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;font-family:var(--font-mono);}
+.sev-critical{background:rgba(224,36,36,.12);color:var(--critical);}
+.sev-high    {background:rgba(255,90,31,.12);color:var(--high);}
+.sev-medium  {background:rgba(194,120,3,.12);color:var(--medium);}
+.sev-low     {background:rgba(5,122,85,.12); color:var(--low);}
+
+.stpill{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:500;white-space:nowrap;}
+.stpill::before{content:'';width:6px;height:6px;border-radius:50%;}
+.st-open       {background:rgba(224,36,36,.1);  color:var(--open);}     .st-open::before{background:var(--open);}
+.st-in-progress{background:rgba(194,120,3,.1);  color:var(--progress);} .st-in-progress::before{background:var(--progress);}
+.st-resolved   {background:rgba(5,122,85,.1);   color:var(--resolved);} .st-resolved::before{background:var(--resolved);}
+.st-closed     {background:rgba(107,114,128,.1);color:var(--closed);}   .st-closed::before{background:var(--closed);}
+
+.ava{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#fff;flex-shrink:0;}
+.inc-date{font-family:var(--font-mono);font-size:10px;color:var(--muted);white-space:nowrap;}
+
+/* DETAIL PANEL */
+.dpanel{background:var(--surface);display:flex;flex-direction:column;overflow:auto;}
+.dempty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--muted);gap:10px;padding:40px;text-align:center;}
+.dempty-icon{font-size:44px;opacity:.25;}
+.dempty p{font-size:13px;line-height:1.7;max-width:220px;}
+
+.dheader{padding:20px 20px 14px;border-bottom:1px solid var(--border);}
+.dheader-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:10px;}
+.dinc-id{font-family:var(--font-mono);font-size:10px;color:var(--muted);margin-bottom:4px;}
+.dinc-title{font-size:16px;font-weight:600;line-height:1.3;color:var(--text);}
+.dclose{background:transparent;border:1px solid var(--border);color:var(--muted);border-radius:6px;padding:4px 8px;cursor:pointer;font-size:12px;}
+.dclose:hover{border-color:var(--critical);color:var(--critical);}
+.dbadges{display:flex;gap:8px;flex-wrap:wrap;}
+
+.dsection{padding:16px 20px;border-bottom:1px solid var(--border);}
+.dsection-title{font-size:10px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:10px;}
+.dfield{display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid var(--bg);}
+.dfield:last-child{border:none;}
+.dfield-key{font-size:12px;color:var(--muted);}
+.dfield-val{font-size:12px;font-weight:500;color:var(--text);font-family:var(--font-mono);}
+
+.dtimeline{padding:16px 20px;border-bottom:1px solid var(--border);}
+.tl-item{display:flex;gap:12px;margin-bottom:14px;}
+.tl-item:last-child{margin:0;}
+.tl-dot{width:8px;height:8px;border-radius:50%;background:var(--accent);margin-top:5px;flex-shrink:0;position:relative;}
+.tl-dot::after{content:'';position:absolute;left:3px;top:8px;width:2px;height:calc(100% + 6px);background:var(--border);}
+.tl-item:last-child .tl-dot::after{display:none;}
+.tl-content{}
+.tl-action{font-size:12px;font-weight:500;color:var(--text);}
+.tl-meta{font-family:var(--font-mono);font-size:10px;color:var(--muted);margin-top:2px;}
+
+.dnotes{padding:16px 20px;border-bottom:1px solid var(--border);}
+.dnotes textarea{width:100%;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:10px;font-family:var(--font-ui);font-size:12px;color:var(--text);resize:vertical;min-height:80px;outline:none;transition:border-color .15s;}
+.dnotes textarea:focus{border-color:var(--accent);}
+
+.dactions{padding:16px 20px;display:flex;flex-wrap:wrap;gap:8px;}
+.dact-btn{flex:1;min-width:100px;padding:8px;border-radius:6px;font-family:var(--font-ui);font-size:12px;font-weight:500;cursor:pointer;border:1px solid var(--border);background:var(--surface2);color:var(--text);transition:all .15s;text-align:center;}
+.dact-btn:hover{border-color:var(--accent);color:var(--accent);background:#f0f4ff;}
+.dact-btn.resolve{border-color:var(--resolved);color:var(--resolved);} .dact-btn.resolve:hover{background:rgba(5,122,85,.06);}
+.dact-btn.close-inc{border-color:var(--closed);color:var(--closed);}
+
+/* NEW INCIDENT MODAL */
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:100;display:none;align-items:center;justify-content:center;}
+.modal-bg.open{display:flex;}
+.modal{background:var(--surface);border-radius:12px;padding:28px;width:520px;max-width:95vw;box-shadow:var(--shadow-md);animation:popIn .2s ease;}
+@keyframes popIn{from{opacity:0;transform:scale(.95)}to{opacity:1;transform:scale(1)}}
+.modal h2{font-size:18px;font-weight:700;margin-bottom:20px;display:flex;align-items:center;gap:10px;}
+.modal h2 span{font-size:20px;}
+.mfield{margin-bottom:14px;}
+.mfield label{display:block;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:5px;}
+.mfield input,.mfield select,.mfield textarea{width:100%;padding:9px 12px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-family:var(--font-ui);font-size:13px;outline:none;transition:border-color .15s;}
+.mfield input:focus,.mfield select:focus,.mfield textarea:focus{border-color:var(--accent);}
+.mfield textarea{resize:vertical;min-height:80px;}
+.mrow{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.modal-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px;}
+.mbtn{padding:8px 20px;border-radius:6px;font-family:var(--font-ui);font-size:13px;font-weight:500;cursor:pointer;border:none;transition:all .15s;}
+.mbtn-cancel{background:transparent;border:1px solid var(--border);color:var(--muted);}
+.mbtn-cancel:hover{background:var(--bg);}
+.mbtn-submit{background:var(--accent);color:#fff;}
+.mbtn-submit:hover{background:var(--accent2);}
+
+/* TOAST */
+.toast{position:fixed;bottom:24px;right:24px;background:var(--text);color:#fff;padding:12px 20px;border-radius:8px;font-size:13px;font-weight:500;z-index:200;opacity:0;transform:translateY(8px);transition:all .25s;pointer-events:none;}
+.toast.show{opacity:1;transform:translateY(0);}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">🛡️</div>
+    <div>
+      <div class="logo-text">IR Tracker</div>
+      <div class="logo-sub">Incident Response Platform</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="analyst">Analyst: <strong>Bade</strong></div>
+    <div id="hclock"></div>
+  </div>
+</header>
+
+<!-- STAT BAR -->
+<div class="statbar">
+  <div class="sbox total"><div class="sbox-icon">📋</div><div><div class="sbox-num" id="st-total">0</div><div class="sbox-lbl">Total Incidents</div></div></div>
+  <div class="sbox open"> <div class="sbox-icon">🔴</div><div><div class="sbox-num" id="st-open">0</div> <div class="sbox-lbl">Open</div></div></div>
+  <div class="sbox prog"> <div class="sbox-icon">🟡</div><div><div class="sbox-num" id="st-prog">0</div> <div class="sbox-lbl">In Progress</div></div></div>
+  <div class="sbox res">  <div class="sbox-icon">🟢</div><div><div class="sbox-num" id="st-res">0</div>  <div class="sbox-lbl">Resolved</div></div></div>
+  <div class="sbox crit"> <div class="sbox-icon">🚨</div><div><div class="sbox-num" id="st-crit">0</div> <div class="sbox-lbl">Critical</div></div></div>
+</div>
+
+<!-- TOOLBAR -->
+<div class="toolbar">
+  <button class="btn btn-primary" onclick="openModal()">＋ New Incident</button>
+  <div class="search"><span>🔍</span><input type="text" id="search" placeholder="Search incidents..."></div>
+  <select class="fsel" id="f-status">
+    <option value="all">All Statuses</option>
+    <option value="open">Open</option>
+    <option value="in-progress">In Progress</option>
+    <option value="resolved">Resolved</option>
+    <option value="closed">Closed</option>
+  </select>
+  <select class="fsel" id="f-sev">
+    <option value="all">All Severities</option>
+    <option value="critical">Critical</option>
+    <option value="high">High</option>
+    <option value="medium">Medium</option>
+    <option value="low">Low</option>
+  </select>
+  <div class="toolbar-right">
+    <span id="icount"></span>
+    <button class="btn btn-ghost" onclick="exportCSV()">⬇ Export CSV</button>
+  </div>
+</div>
+
+<!-- LAYOUT -->
+<div class="layout">
+
+  <!-- INCIDENT TABLE -->
+  <div class="tpanel">
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Incident</th>
+          <th>Severity</th>
+          <th>Status</th>
+          <th>Assigned To</th>
+          <th>Opened</th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+    <div class="no-rows" id="norows" style="display:none">No incidents match your filter.</div>
+  </div>
+
+  <!-- DETAIL PANEL -->
+  <div class="dpanel" id="dpanel">
+    <div class="dempty" id="dempty">
+      <div class="dempty-icon">🔍</div>
+      <p>Select an incident to view details, update status, and log actions.</p>
+    </div>
+    <div id="ddetail" style="display:none"></div>
+  </div>
+
+</div>
+
+<!-- NEW INCIDENT MODAL -->
+<div class="modal-bg" id="modal">
+  <div class="modal">
+    <h2><span>🚨</span> Log New Incident</h2>
+    <div class="mfield"><label>Incident Title</label><input type="text" id="m-title" placeholder="e.g. Ransomware detected on WORKSTATION-04"></div>
+    <div class="mrow">
+      <div class="mfield"><label>Severity</label>
+        <select id="m-sev">
+          <option value="critical">Critical</option>
+          <option value="high">High</option>
+          <option value="medium" selected>Medium</option>
+          <option value="low">Low</option>
+        </select>
+      </div>
+      <div class="mfield"><label>Category</label>
+        <select id="m-cat">
+          <option>Malware</option>
+          <option>Phishing</option>
+          <option>Brute Force</option>
+          <option>Data Exfiltration</option>
+          <option>Insider Threat</option>
+          <option>Ransomware</option>
+          <option>Unauthorized Access</option>
+          <option>DDoS</option>
+          <option>Vulnerability</option>
+          <option>Other</option>
+        </select>
+      </div>
+    </div>
+    <div class="mrow">
+      <div class="mfield"><label>Affected System</label><input type="text" id="m-system" placeholder="e.g. WORKSTATION-04"></div>
+      <div class="mfield"><label>Assigned To</label>
+        <select id="m-assign">
+          <option>Bade</option>
+          <option>SOC Team</option>
+          <option>Tier 2 Analyst</option>
+          <option>IR Team</option>
+          <option>Unassigned</option>
+        </select>
+      </div>
+    </div>
+    <div class="mfield"><label>Description</label><textarea id="m-desc" placeholder="Describe what happened, what was detected, and any initial findings..."></textarea></div>
+    <div class="modal-actions">
+      <button class="mbtn mbtn-cancel" onclick="closeModal()">Cancel</button>
+      <button class="mbtn mbtn-submit" onclick="submitIncident()">Log Incident</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<script>
+// CLOCK
+setInterval(()=>{document.getElementById('hclock').textContent=new Date().toLocaleTimeString('en-US',{hour12:false});},1000);
+
+// SEED DATA
+let incidents = [
+  {id:'IR-001',title:'Ransomware on FILESERVER-01',      category:'Ransomware',         sev:'critical',status:'in-progress',system:'FILESERVER-01',    assigned:'Bade',      opened:'2025-04-01 08:14',desc:'CryptoLocker variant detected by EDR. File encryption in progress. Host isolated.',  timeline:[{a:'Incident logged',t:'2025-04-01 08:14',u:'Bade'},{a:'Host isolated from network',t:'2025-04-01 08:22',u:'Bade'},{a:'Malware sample sent to sandbox',t:'2025-04-01 09:05',u:'Bade'}],notes:'Awaiting sandbox report. Backups verified.'},
+  {id:'IR-002',title:'Brute force on admin account',     category:'Brute Force',        sev:'high',    status:'open',      system:'DC-01',             assigned:'SOC Team',  opened:'2025-04-01 09:33',desc:'45.33.32.156 attempted 200+ login attempts on domain admin account over 30 minutes.',  timeline:[{a:'Incident logged',t:'2025-04-01 09:33',u:'SOC Team'}],notes:''},
+  {id:'IR-003',title:'Phishing email — credential harvest',category:'Phishing',         sev:'medium',  status:'resolved',  system:'WORKSTATION-07',    assigned:'Bade',      opened:'2025-03-30 14:10',desc:'User clicked phishing link and entered credentials. Password reset performed.',         timeline:[{a:'Incident logged',t:'2025-03-30 14:10',u:'Bade'},{a:'User credentials reset',t:'2025-03-30 14:35',u:'Bade'},{a:'Phishing URL blocked in proxy',t:'2025-03-30 15:00',u:'Bade'},{a:'Incident resolved',t:'2025-03-30 15:20',u:'Bade'}],notes:'User sent security awareness training.'},
+  {id:'IR-004',title:'Unauthorized VPN access — off hours',category:'Unauthorized Access',sev:'medium', status:'open',      system:'VPN Gateway',       assigned:'Tier 2 Analyst',opened:'2025-04-01 02:48',desc:'Login from unrecognized IP in Eastern Europe at 2:48 AM. User has no travel on record.',timeline:[{a:'Incident logged',t:'2025-04-01 02:48',u:'Auto-detection'},{a:'Escalated to Tier 2',t:'2025-04-01 08:00',u:'SOC Team'}],notes:''},
+  {id:'IR-005',title:'Sensitive data exfiltration attempt',category:'Data Exfiltration', sev:'critical',status:'in-progress',system:'WORKSTATION-12',   assigned:'IR Team',   opened:'2025-03-31 16:55',desc:'2.3GB transfer to external IP. DLP triggered. User account suspended pending investigation.',timeline:[{a:'Incident logged',t:'2025-03-31 16:55',u:'DLP System'},{a:'User account suspended',t:'2025-03-31 17:10',u:'IR Team'},{a:'Legal notified',t:'2025-03-31 17:30',u:'IR Team'}],notes:'HR and Legal looped in. Forensic image taken.'},
+  {id:'IR-006',title:'Unpatched CVE-2024-1234 exploited',  category:'Vulnerability',    sev:'high',    status:'open',      system:'WEBSERVER-02',      assigned:'SOC Team',  opened:'2025-04-01 11:02',desc:'Exploit attempt detected against known unpatched vulnerability. WAF blocked attempt.',    timeline:[{a:'Incident logged',t:'2025-04-01 11:02',u:'SOC Team'}],notes:'Patch scheduled for tonight.'},
+  {id:'IR-007',title:'Malware on endpoint — Trojan dropper',category:'Malware',         sev:'high',    status:'resolved',  system:'WORKSTATION-03',    assigned:'Bade',      opened:'2025-03-29 10:30',desc:'Trojan dropper found in /tmp directory. AV quarantined. System reimaged.',                 timeline:[{a:'Incident logged',t:'2025-03-29 10:30',u:'Bade'},{a:'File quarantined by AV',t:'2025-03-29 10:45',u:'Bade'},{a:'System reimaged',t:'2025-03-29 14:00',u:'Bade'},{a:'Incident resolved',t:'2025-03-29 14:30',u:'Bade'}],notes:'Root cause: malicious email attachment.'},
+  {id:'IR-008',title:'Suspicious PowerShell execution',    category:'Malware',          sev:'medium',  status:'closed',    system:'WORKSTATION-09',    assigned:'Bade',      opened:'2025-03-28 13:15',desc:'Obfuscated PowerShell command detected. Investigated and confirmed false positive from admin script.',timeline:[{a:'Incident logged',t:'2025-03-28 13:15',u:'Bade'},{a:'Confirmed false positive',t:'2025-03-28 14:00',u:'Bade'},{a:'Incident closed',t:'2025-03-28 14:05',u:'Bade'}],notes:'Admin script whitelisted.'},
+];
+
+let nextId = 9;
+let selectedId = null;
+let filterStatus = 'all';
+let filterSev    = 'all';
+let searchQ      = '';
+
+// AVATAR COLORS
+const avatarColors = ['#1a56db','#7e3af2','#057a55','#c27803','#e02424','#0694a2'];
+function avatarColor(name){ let h=0; for(let c of name) h=c.charCodeAt(0)+h; return avatarColors[h%avatarColors.length]; }
+function initials(name){ return name.split(' ').map(w=>w[0]).join('').substring(0,2).toUpperCase(); }
+
+// STATS
+function updateStats(){
+  const open=incidents.filter(i=>i.status==='open').length;
+  const prog=incidents.filter(i=>i.status==='in-progress').length;
+  const res =incidents.filter(i=>i.status==='resolved').length;
+  const crit=incidents.filter(i=>i.sev==='critical').length;
+  document.getElementById('st-total').textContent=incidents.length;
+  document.getElementById('st-open').textContent=open;
+  document.getElementById('st-prog').textContent=prog;
+  document.getElementById('st-res').textContent=res;
+  document.getElementById('st-crit').textContent=crit;
+}
+
+// RENDER TABLE
+function renderTable(){
+  const tbody=document.getElementById('tbody');
+  tbody.innerHTML='';
+  const filtered=incidents.filter(i=>{
+    const ms=filterStatus==='all'||i.status===filterStatus;
+    const mv=filterSev==='all'||i.sev===filterSev;
+    const mq=searchQ===''||i.title.toLowerCase().includes(searchQ)||i.system.toLowerCase().includes(searchQ)||i.category.toLowerCase().includes(searchQ)||i.id.toLowerCase().includes(searchQ);
+    return ms&&mv&&mq;
+  });
+  document.getElementById('icount').textContent=`${filtered.length} of ${incidents.length} incidents`;
+  document.getElementById('norows').style.display=filtered.length===0?'block':'none';
+  filtered.forEach(inc=>{
+    const tr=document.createElement('tr');
+    if(inc.id===selectedId) tr.classList.add('active');
+    tr.innerHTML=`
+      <td><span class="inc-id">${inc.id}</span></td>
+      <td><div class="inc-title">${inc.title}<small>${inc.category} • ${inc.system}</small></div></td>
+      <td><span class="sev sev-${inc.sev}">${inc.sev}</span></td>
+      <td><span class="stpill st-${inc.status}">${inc.status.replace('-',' ')}</span></td>
+      <td><div style="display:flex;align-items:center;gap:8px"><div class="ava" style="background:${avatarColor(inc.assigned)}">${initials(inc.assigned)}</div><span style="font-size:12px">${inc.assigned}</span></div></td>
+      <td><span class="inc-date">${inc.opened}</span></td>`;
+    tr.addEventListener('click',()=>selectIncident(inc.id));
+    tbody.appendChild(tr);
+  });
+  updateStats();
+}
+
+// SELECT INCIDENT
+function selectIncident(id){
+  selectedId=id;
+  const inc=incidents.find(i=>i.id===id);
+  document.getElementById('dempty').style.display='none';
+  document.getElementById('ddetail').style.display='block';
+  renderDetail(inc);
+  renderTable();
+}
+
+function renderDetail(inc){
+  const d=document.getElementById('ddetail');
+  const tlHtml=inc.timeline.map(t=>`
+    <div class="tl-item">
+      <div class="tl-dot"></div>
+      <div class="tl-content">
+        <div class="tl-action">${t.a}</div>
+        <div class="tl-meta">${t.t} — ${t.u}</div>
+      </div>
+    </div>`).join('');
+
+  d.innerHTML=`
+    <div class="dheader">
+      <div class="dheader-top">
+        <div>
+          <div class="dinc-id">${inc.id} • ${inc.category}</div>
+          <div class="dinc-title">${inc.title}</div>
+        </div>
+        <button class="dclose" onclick="closeDetail()">✕</button>
+      </div>
+      <div class="dbadges">
+        <span class="sev sev-${inc.sev}">${inc.sev}</span>
+        <span class="stpill st-${inc.status}">${inc.status.replace('-',' ')}</span>
+      </div>
+    </div>
+
+    <div class="dsection">
+      <div class="dsection-title">Incident Details</div>
+      <div class="dfield"><span class="dfield-key">Affected System</span><span class="dfield-val">${inc.system}</span></div>
+      <div class="dfield"><span class="dfield-key">Assigned To</span>   <span class="dfield-val">${inc.assigned}</span></div>
+      <div class="dfield"><span class="dfield-key">Date Opened</span>   <span class="dfield-val">${inc.opened}</span></div>
+      <div class="dfield"><span class="dfield-key">Incident ID</span>   <span class="dfield-val">${inc.id}</span></div>
+    </div>
+
+    <div class="dsection">
+      <div class="dsection-title">Description</div>
+      <p style="font-size:12px;color:var(--muted);line-height:1.7">${inc.desc}</p>
+    </div>
+
+    <div class="dtimeline">
+      <div class="dsection-title">Action Timeline</div>
+      ${tlHtml}
+      <div style="margin-top:12px;display:flex;gap:8px">
+        <input type="text" id="tl-input" placeholder="Log an action taken..." style="flex:1;padding:7px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-family:var(--font-ui);font-size:12px;outline:none;">
+        <button class="btn btn-primary" style="font-size:12px;padding:7px 12px" onclick="addTimeline('${inc.id}')">Add</button>
+      </div>
+    </div>
+
+    <div class="dnotes">
+      <div class="dsection-title">Analyst Notes</div>
+      <textarea id="notes-${inc.id}" placeholder="Add your notes here...">${inc.notes}</textarea>
+      <button class="btn btn-ghost" style="font-size:12px;margin-top:8px" onclick="saveNotes('${inc.id}')">Save Notes</button>
+    </div>
+
+    <div class="dactions">
+      <div class="dact-btn" onclick="updateStatus('${inc.id}','in-progress')">▶ In Progress</div>
+      <div class="dact-btn resolve" onclick="updateStatus('${inc.id}','resolved')">✓ Resolve</div>
+      <div class="dact-btn close-inc" onclick="updateStatus('${inc.id}','closed')">✕ Close</div>
+    </div>`;
+}
+
+function closeDetail(){
+  selectedId=null;
+  document.getElementById('dempty').style.display='flex';
+  document.getElementById('ddetail').style.display='none';
+  renderTable();
+}
+
+// ADD TIMELINE
+function addTimeline(id){
+  const input=document.getElementById('tl-input');
+  const text=input.value.trim();
+  if(!text)return;
+  const inc=incidents.find(i=>i.id===id);
+  const now=new Date().toLocaleString('en-US',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).replace(',','');
+  inc.timeline.push({a:text,t:now,u:'Bade'});
+  input.value='';
+  renderDetail(inc);
+  toast('Action logged to timeline');
+}
+
+// SAVE NOTES
+function saveNotes(id){
+  const inc=incidents.find(i=>i.id===id);
+  inc.notes=document.getElementById(`notes-${id}`).value;
+  toast('Notes saved');
+}
+
+// UPDATE STATUS
+function updateStatus(id,status){
+  const inc=incidents.find(i=>i.id===id);
+  inc.status=status;
+  const now=new Date().toLocaleString('en-US',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).replace(',','');
+  inc.timeline.push({a:`Status updated to: ${status.replace('-',' ')}`,t:now,u:'Bade'});
+  renderDetail(inc);
+  renderTable();
+  toast(`Incident marked as ${status.replace('-',' ')}`);
+}
+
+// FILTERS
+document.getElementById('search').addEventListener('input',e=>{searchQ=e.target.value.toLowerCase();renderTable();});
+document.getElementById('f-status').addEventListener('change',e=>{filterStatus=e.target.value;renderTable();});
+document.getElementById('f-sev').addEventListener('change',e=>{filterSev=e.target.value;renderTable();});
+
+// MODAL
+function openModal(){document.getElementById('modal').classList.add('open');}
+function closeModal(){document.getElementById('modal').classList.remove('open');}
+document.getElementById('modal').addEventListener('click',e=>{if(e.target===document.getElementById('modal'))closeModal();});
+
+function submitIncident(){
+  const title=document.getElementById('m-title').value.trim();
+  if(!title){alert('Please enter an incident title.');return;}
+  const now=new Date().toLocaleString('en-US',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).replace(',','');
+  const id=`IR-${String(nextId++).padStart(3,'0')}`;
+  const inc={
+    id, title,
+    category:document.getElementById('m-cat').value,
+    sev:document.getElementById('m-sev').value,
+    status:'open',
+    system:document.getElementById('m-system').value||'Unknown',
+    assigned:document.getElementById('m-assign').value,
+    opened:now,
+    desc:document.getElementById('m-desc').value||'No description provided.',
+    timeline:[{a:'Incident logged',t:now,u:'Bade'}],
+    notes:''
+  };
+  incidents.unshift(inc);
+  closeModal();
+  renderTable();
+  selectIncident(id);
+  document.getElementById('m-title').value='';
+  document.getElementById('m-system').value='';
+  document.getElementById('m-desc').value='';
+  toast(`Incident ${id} created`);
+}
+
+// EXPORT CSV
+function exportCSV(){
+  const rows=[['ID','Title','Category','Severity','Status','System','Assigned','Opened']];
+  incidents.forEach(i=>rows.push([i.id,i.title,i.category,i.sev,i.status,i.system,i.assigned,i.opened]));
+  const csv=rows.map(r=>r.map(c=>`"${c}"`).join(',')).join('\n');
+  const a=document.createElement('a');
+  a.href='data:text/csv;charset=utf-8,'+encodeURIComponent(csv);
+  a.download='incidents.csv'; a.click();
+  toast('CSV exported');
+}
+
+// TOAST
+function toast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),2500);
+}
+
+// INIT
+renderTable();
+</script>
+</body>
+</html>
